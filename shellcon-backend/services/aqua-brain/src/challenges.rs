@@ -39,22 +39,23 @@ pub async fn test_challenge_1() -> impl IntoResponse {
 // This function creates new String objects for every analysis result
 // Your task: Optimize memory usage by reducing unnecessary String allocations
 // Hint: Consider using static &str references, Cow<'a, str>, or string interning
+
+
+// Now it works more efficiently as a &str reference.
 pub fn get_analysis_result(params: AnalysisParams) -> AnalysisResult {
     // Determine which tank we are analysing – default to "Tank-A1" if none provided
     let tank_id = params
         .tank_id
-        .clone()
-        .unwrap_or_else(|| "Tank-A1".to_string());
+        .as_deref()
+        .unwrap_or("Tank-A1");
 
     // Helper to minimise repeated `String` allocations for static text
-    fn to_string_vec(items: &[&'static str]) -> Vec<String> {
-        items.iter().map(|s| (*s).to_string()).collect()
-    }
+    let recommendations_iter = |items: &[&'static str]| items.iter().map(|s| s.to_string());
 
-    match tank_id.as_str() {
+    match tank_id {
         // Existing demo tank (slightly unhealthy)
         "Tank-A1" => AnalysisResult {
-            tank_id: tank_id.clone(),
+            tank_id: tank_id.to_string(),
             species_id: params.species_id.unwrap_or(1), // Neon Tetra
             timestamp: chrono::Utc::now().to_rfc3339(),
             temperature_status: ParameterStatus::Warning,
@@ -62,15 +63,15 @@ pub fn get_analysis_result(params: AnalysisParams) -> AnalysisResult {
             oxygen_status: ParameterStatus::Normal,
             feeding_status: FeedingStatus::Overdue,
             overall_health: OverallHealth::AtRisk,
-            recommendations: to_string_vec(&[
+            recommendations: recommendations_iter(&[
                 "Reduce temperature by 2°C",
                 "Adjust pH to 7.2–7.5 range",
                 "Administer emergency feeding",
-            ]),
+            ]).collect(),
         },
         // Healthy clownfish tank
         "Tank-B2" => AnalysisResult {
-            tank_id: tank_id.clone(),
+            tank_id: tank_id.to_string(),
             species_id: params.species_id.unwrap_or(2), // Clownfish
             timestamp: chrono::Utc::now().to_rfc3339(),
             temperature_status: ParameterStatus::Normal,
@@ -78,14 +79,14 @@ pub fn get_analysis_result(params: AnalysisParams) -> AnalysisResult {
             oxygen_status: ParameterStatus::Normal,
             feeding_status: FeedingStatus::Normal,
             overall_health: OverallHealth::Good,
-            recommendations: to_string_vec(&[
+            recommendations: recommendations_iter(&[
                 "Maintain current parameters",
                 "Continue regular feeding schedule",
-            ]),
+            ]).collect(),
         },
         // Tank showing early warnings
         "Tank-C3" => AnalysisResult {
-            tank_id: tank_id.clone(),
+            tank_id: tank_id.to_string(),
             species_id: params.species_id.unwrap_or(3), // Blue Tang
             timestamp: chrono::Utc::now().to_rfc3339(),
             temperature_status: ParameterStatus::Warning,
@@ -93,14 +94,14 @@ pub fn get_analysis_result(params: AnalysisParams) -> AnalysisResult {
             oxygen_status: ParameterStatus::Warning,
             feeding_status: FeedingStatus::Overdue,
             overall_health: OverallHealth::AtRisk,
-            recommendations: to_string_vec(&[
+            recommendations: recommendations_iter(&[
                 "Reduce feeding frequency",
                 "Perform partial water change",
-            ]),
+            ]).collect(),
         },
         // Unknown / unregistered tank
         _ => AnalysisResult {
-            tank_id: tank_id.clone(),
+            tank_id: tank_id.to_string(),
             species_id: params.species_id.unwrap_or(0),
             timestamp: chrono::Utc::now().to_rfc3339(),
             temperature_status: ParameterStatus::Unknown,
@@ -108,7 +109,7 @@ pub fn get_analysis_result(params: AnalysisParams) -> AnalysisResult {
             oxygen_status: ParameterStatus::Unknown,
             feeding_status: FeedingStatus::Unknown,
             overall_health: OverallHealth::Unknown,
-            recommendations: to_string_vec(&[
+            recommendations: recommendations_iter(&[
                 "Verify tank ID",
                 "Setup monitoring system",
             ]),

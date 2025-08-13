@@ -4,8 +4,12 @@ use shuttle_axum::axum::{
     response::IntoResponse,
     Json,
 };
-use tokio::time::Duration;
+use tokio::time::{Duration};
 use crate::{AppState, ApiError, TankSettingsSummary, TankReading};
+
+// Imports for challenge 1
+// use tracing::{info_span};
+use tracing_futures::Instrument;
 
 /// Retrieves the recent readings for a specific tank.
 ///
@@ -51,26 +55,28 @@ pub async fn get_tank_readings(
     let io_start = std::time::Instant::now();
 
     // Create a span specifically for file I/O operations
-    let io_span = tracing::info_span!("file_io_operation");
-    let _io_guard = io_span.enter();
+    let io_span = tracing::info_span!("file_to_operation");
 
-    // Blocking implementation - this blocks the thread
-    let config = std::fs::read_to_string("./config/tank_settings.json")
-        .unwrap_or_else(|_| "{}".to_string());
-
-    // Simulate additional I/O latency in the blocking implementation
-    std::thread::sleep(std::time::Duration::from_millis(100));
-
-    // Parse summarized tank settings
-    let settings: TankSettingsSummary = serde_json::from_str(&config).unwrap_or_default();
-
+    // Read the file in async manner & attach to the future
+    let config = tokio::fs::read_to_string("./config/tank_settings.json")
+        .instrument(io_span)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(
+                request_id = %request_id,
+                tank_id = %tank_id,
+                error = %e,
+                "failed to read tank_settings.json, using default"
+            );
+            "{}".to_string()
+        });
+    
+    
+    // Measure I/O duration after the read finishes
     let io_duration = io_start.elapsed().as_millis();
-    tracing::info!(
-        request_id = %request_id,
-        tank_id = %tank_id,
-        io_duration_ms = io_duration,
-        "Tank configuration file I/O completed"
-    );
+
+    // Parsing sumarised tank settings
+    let settings: TankSettingsSummary = serde_json::from_str(&config).unwrap_or_default();
     // ⚠️ END CHALLENGE CODE ⚠️
 
     // First, check if the tank exists
@@ -141,7 +147,7 @@ pub async fn get_tank_readings(
 /// # Returns
 /// - `200 OK` with sensor status data on success
 /// - `503 Service Unavailable` if unable to connect to sensor API
-pub async fn get_sensor_status(State(_state): State<AppState>) -> impl IntoResponse {
+pub async fn get_sensor_status(State(state): State<AppState>) -> impl IntoResponse {
     // Create a span for sensor status check with request ID for correlation
     let request_id = uuid::Uuid::new_v4().to_string();
     let span = tracing::info_span!(
@@ -158,13 +164,15 @@ pub async fn get_sensor_status(State(_state): State<AppState>) -> impl IntoRespo
     //   3. Or another approach that avoids creating a new client per request
     
     // ORIGINAL PROBLEMATIC CODE: Create a new client for every request
-    let client = reqwest::Client::new(); 
+    let client = &state.http_client;
     
     // Log that we are creating a new client
     tracing::info!(
         request_id = %request_id,
-        "Creating new HTTP client for request (Challenge #4 unsolved)"
+        "Using shared HTTP client for request (Challenge #4 solved)"
     );
+
+    serde_json::json!({ "status": "ok", "message": "using shared client"});
 
     // ⚠️ END CHALLENGE CODE ⚠️
     

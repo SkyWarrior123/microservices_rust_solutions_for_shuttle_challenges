@@ -12,6 +12,7 @@ use shuttle_axum::axum::{
 use sqlx::{PgPool, Row};
 use std::fs;
 use thiserror::Error;
+use reqwest::Client;
 
 // Custom Error Type for aqua-monitor service
 #[derive(Debug, Error)]
@@ -78,6 +79,7 @@ impl IntoResponse for ApiError {
 #[derive(Clone)]
 struct AppState {
     pool: PgPool,
+    http_client: Client, //new shared client
 }
 
 #[derive(Serialize, Deserialize, sqlx::FromRow)]
@@ -108,8 +110,14 @@ async fn axum(#[shuttle_shared_db::Postgres] pool: PgPool) -> shuttle_axum::Shut
     }
     tracing::info!("Database migrations completed successfully for aqua-monitor.");
 
-    // Initialize state
-    let state = AppState { pool };
+    // Create reqwest client
+    let http_client  = Client::builder()
+        .timeout(std::time::Duration::from_secs(10)) // config
+        .build()
+        .expect("Failed to build HTTP client");
+
+    // Init the AppState with both the databases pool
+    let state = AppState {pool, http_client};
 
     // Build router
     let router = Router::new()
